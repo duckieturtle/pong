@@ -1,5 +1,8 @@
 # Example file showing a basic pygame "game loop"
 import pygame
+import random
+import math
+pygame.init()
 
 # configuration
 SCREEN_WIDTH = 960
@@ -8,9 +11,14 @@ LINE_PLACEMENT = SCREEN_WIDTH/2
 PADDLE_DISTANCE_FROM_SIDE = 10
 PADDLE_WIDTH = 5
 PADDLE_HEIGHT = 180
+BALL_RADIUS = 10
+BALL_SPEED = 5 * math.sqrt(2)
+PADDLE_SPEED = 7
+SCORE_FONT = pygame.font.SysFont("Arial", 50)
+COMPUTER_MODE = True
+NO_FUN_RANGE = 20
 
 # pygame setup
-pygame.init()
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 clock = pygame.time.Clock()
 running = True
@@ -18,6 +26,22 @@ running = True
 # game state
 left_paddle_y = SCREEN_HEIGHT / 2 - PADDLE_HEIGHT / 2
 right_paddle_y = SCREEN_HEIGHT / 2 - PADDLE_HEIGHT / 2
+ball_x = SCREEN_WIDTH/2
+ball_y = SCREEN_HEIGHT/2
+ball_x_velocity = BALL_SPEED / math.sqrt(2)
+ball_y_velocity = BALL_SPEED / math.sqrt(2)
+left_score = 0
+right_score = 0
+
+def start_ball_direction():
+    global ball_x_velocity, ball_y_velocity
+    degrees = random.randint(0, 360)
+    while degrees % 90 < NO_FUN_RANGE or degrees % 90 > 90 - NO_FUN_RANGE:
+        degrees = random.randint(0, 360)
+    x_on_circle = BALL_SPEED * math.cos(math.radians(degrees))
+    y_on_circle = BALL_SPEED * math.sin(math.radians(degrees))
+    ball_x_velocity = x_on_circle
+    ball_y_velocity = y_on_circle
 
 while running:
     # poll for events
@@ -29,21 +53,75 @@ while running:
     # move paddles
     keys_pressed = pygame.key.get_pressed()
     if keys_pressed[pygame.K_w]:
-        left_paddle_y -= 5
+        left_paddle_y -= PADDLE_SPEED
         if left_paddle_y < PADDLE_DISTANCE_FROM_SIDE:
             left_paddle_y = PADDLE_DISTANCE_FROM_SIDE
     if keys_pressed[pygame.K_s]:
-        left_paddle_y += 5
-        if left_paddle_y > SCREEN_HEIGHT - PADDLE_DISTANCE_FROM_SIDE - PADDLE_HEIGHT:
+        left_paddle_y += PADDLE_SPEED
+        if left_paddle_y > SCREEN_HEIGHT - PADDLE_DISTANCE_FROM_SIDE - PADDLE_HEIGHT: 
             left_paddle_y = SCREEN_HEIGHT - PADDLE_DISTANCE_FROM_SIDE - PADDLE_HEIGHT
-    if keys_pressed[pygame.K_UP]:
-        right_paddle_y -= 5
-        if right_paddle_y < PADDLE_DISTANCE_FROM_SIDE:
-            right_paddle_y = PADDLE_DISTANCE_FROM_SIDE
-    if keys_pressed[pygame.K_DOWN]:
-        right_paddle_y += 5
-        if right_paddle_y > SCREEN_HEIGHT - PADDLE_DISTANCE_FROM_SIDE - PADDLE_HEIGHT:
-            right_paddle_y = SCREEN_HEIGHT - PADDLE_DISTANCE_FROM_SIDE - PADDLE_HEIGHT
+    if not COMPUTER_MODE:
+        # control with the keys
+        if keys_pressed[pygame.K_UP]:
+            right_paddle_y -= PADDLE_SPEED
+            if right_paddle_y < PADDLE_DISTANCE_FROM_SIDE:
+                right_paddle_y = PADDLE_DISTANCE_FROM_SIDE
+        if keys_pressed[pygame.K_DOWN]:
+            right_paddle_y += PADDLE_SPEED
+            if right_paddle_y > SCREEN_HEIGHT - PADDLE_DISTANCE_FROM_SIDE - PADDLE_HEIGHT:
+                right_paddle_y = SCREEN_HEIGHT - PADDLE_DISTANCE_FROM_SIDE - PADDLE_HEIGHT
+    else:
+        if right_paddle_y + PADDLE_HEIGHT/2 > ball_y: 
+            right_paddle_y -= PADDLE_SPEED * 0.7
+            if right_paddle_y < PADDLE_DISTANCE_FROM_SIDE:
+                right_paddle_y = PADDLE_DISTANCE_FROM_SIDE
+        if right_paddle_y + PADDLE_HEIGHT/2 < ball_y:
+            right_paddle_y += PADDLE_SPEED * 0.7
+            if right_paddle_y > SCREEN_HEIGHT - PADDLE_DISTANCE_FROM_SIDE - PADDLE_HEIGHT:
+                right_paddle_y = SCREEN_HEIGHT - PADDLE_DISTANCE_FROM_SIDE - PADDLE_HEIGHT
+ 
+    # move ball
+    ball_x += ball_x_velocity
+    ball_y += ball_y_velocity
+    ball_x_velocity += ball_x_velocity/abs(ball_x_velocity) * 1/120
+    ball_y_velocity += ball_y_velocity/abs(ball_y_velocity) * 1/120
+    # bounce off bottom of screen
+    if ball_y + BALL_RADIUS >= SCREEN_HEIGHT:
+        ball_y_velocity *= -1
+    # bounce off top of screen
+    if ball_y - BALL_RADIUS <= 0:
+        ball_y_velocity *= -1
+    # bounce off right paddle
+    if ball_x >= SCREEN_WIDTH - PADDLE_DISTANCE_FROM_SIDE - PADDLE_WIDTH and (
+        (ball_y - BALL_RADIUS > right_paddle_y and ball_y - BALL_RADIUS < right_paddle_y + PADDLE_HEIGHT)  or
+        (ball_y + BALL_RADIUS > right_paddle_y and ball_y + BALL_RADIUS < right_paddle_y + PADDLE_HEIGHT)
+    ):
+        ball_x_velocity *= -1
+        ball_x = SCREEN_WIDTH - PADDLE_DISTANCE_FROM_SIDE - PADDLE_WIDTH - BALL_RADIUS
+    # bounce off left paddle
+    if ball_x <= PADDLE_DISTANCE_FROM_SIDE + PADDLE_WIDTH and (
+        (ball_y - BALL_RADIUS > left_paddle_y and ball_y - BALL_RADIUS < left_paddle_y + PADDLE_HEIGHT)  or
+        (ball_y + BALL_RADIUS > left_paddle_y and ball_y + BALL_RADIUS < left_paddle_y + PADDLE_HEIGHT)
+    ):
+        ball_x_velocity *= -1
+        ball_x = PADDLE_DISTANCE_FROM_SIDE + PADDLE_WIDTH + BALL_RADIUS
+    # teleport to center
+    if ball_x - BALL_RADIUS >= SCREEN_WIDTH - PADDLE_DISTANCE_FROM_SIDE - PADDLE_WIDTH:
+        ball_x = SCREEN_WIDTH/2
+        ball_y = SCREEN_HEIGHT/2
+        left_score = left_score + 1
+        start_ball_direction()
+    if ball_x + BALL_RADIUS <= PADDLE_DISTANCE_FROM_SIDE + PADDLE_WIDTH:
+        ball_x = SCREEN_WIDTH/2
+        ball_y = SCREEN_HEIGHT/2
+        right_score = right_score + 1
+        start_ball_direction()
+    if right_score >= 10:
+        right_score = 0
+        left_score = 0
+    if left_score >= 10:
+        right_score = 0
+        left_score = 0
 
     # fill the screen with a color to wipe away anything from last frame
     screen.fill("black")
@@ -63,7 +141,15 @@ while running:
         PADDLE_HEIGHT
     ))
     # ball
-    pygame.draw.circle(screen, "white", (SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2), 7)
+    pygame.draw.circle(screen, "white", (ball_x, ball_y), BALL_RADIUS)
+
+    # score display
+    left_score_image = SCORE_FONT.render(str(left_score), False, "white")
+    right_score_image = SCORE_FONT.render(str(right_score), False, "white")
+    screen.blit(left_score_image, (20, 20))
+    screen.blit(right_score_image, (SCREEN_WIDTH - 20 - right_score_image.get_width(), 20))
+
+    print(f"{left_score} vs. {right_score}")
 
     # RENDER YOUR GAME HERE
 
